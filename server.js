@@ -396,6 +396,16 @@ function leerToken(tok) {
   await db.write();
   console.log('Clave de Angie reseteada desde RESET_CLAVE_ANGIE');
 })();
+// Clave temporal de Angie (14/11/2026): se aplica una sola vez. Solo se guarda el hash, no la clave.
+(async () => {
+  const RESET = { id: '2026-11-14', salt: '39c0818502e09aeb7c537c87ad318f32', hash: '281094ba34853e44e46ee14aad757f4e3d830dc12296b1b12c2cf481f71d0051' };
+  const cfg = authCfg();
+  if (!cfg || !cfg.admin || cfg.reset_codigo === RESET.id) return;
+  cfg.admin = { salt: RESET.salt, hash: RESET.hash };
+  cfg.reset_codigo = RESET.id;
+  await db.write();
+  console.log('Clave temporal de Angie aplicada');
+})();
 // Lo que pueden hacer las chicas (metodo + ruta)
 const PERMISOS_CHICAS = [
   ['GET', /^\/api\/(chicas|servicios|turnos|resumen|depi-servicios|depi-turnos|depi-jornadas|caja-shan-ultimo)$/],
@@ -460,7 +470,7 @@ app.post('/api/auth/claves', async (req, res) => {
   if (!chicas || String(chicas).length < 4) return res.status(400).json({ error: 'La clave de las chicas tiene que tener al menos 4 caracteres' });
   if (String(admin) === String(chicas)) return res.status(400).json({ error: 'Las dos claves tienen que ser distintas' });
   const mk = c => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashClave(c, salt) }; };
-  db.data.auth = { secret: cfg?.secret || crypto.randomBytes(32).toString('hex'), version: (cfg?.version || 0) + 1, admin: mk(admin), chicas: mk(chicas), ...(cfg?.reset_fp ? { reset_fp: cfg.reset_fp } : {}) };
+  db.data.auth = { secret: cfg?.secret || crypto.randomBytes(32).toString('hex'), version: (cfg?.version || 0) + 1, admin: mk(admin), chicas: mk(chicas), ...(cfg?.reset_fp ? { reset_fp: cfg.reset_fp } : {}), ...(cfg?.reset_codigo ? { reset_codigo: cfg.reset_codigo } : {}) };
   await db.write();
   res.json({ ok: true, token: firmar('admin'), rol: 'admin' });
 });
