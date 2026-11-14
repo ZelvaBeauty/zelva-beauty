@@ -381,6 +381,21 @@ function leerToken(tok) {
   if (Date.now() > Number(exp) || Number(ver) !== (cfg.version || 1)) return null;
   return (rol === 'admin' || rol === 'chicas') ? rol : null;
 }
+// Resetear la clave de Angie si se olvida: en Render, Environment, crear RESET_CLAVE_ANGIE con la clave nueva.
+// Solo cambia la clave de Angie (la de las chicas y todos los datos quedan igual) y se aplica una sola vez por valor.
+(async () => {
+  const nueva = process.env.RESET_CLAVE_ANGIE;
+  const cfg = authCfg();
+  if (!nueva || !cfg || !cfg.admin) return;
+  if (String(nueva).length < 6) { console.log('RESET_CLAVE_ANGIE: tiene que tener al menos 6 caracteres'); return; }
+  const fp = crypto.createHash('sha256').update('reset:' + nueva).digest('hex');
+  if (cfg.reset_fp === fp) return;
+  const salt = crypto.randomBytes(16).toString('hex');
+  cfg.admin = { salt, hash: hashClave(nueva, salt) };
+  cfg.reset_fp = fp;
+  await db.write();
+  console.log('Clave de Angie reseteada desde RESET_CLAVE_ANGIE');
+})();
 // Lo que pueden hacer las chicas (metodo + ruta)
 const PERMISOS_CHICAS = [
   ['GET', /^\/api\/(chicas|servicios|turnos|resumen|depi-servicios|depi-turnos|depi-jornadas|caja-shan-ultimo)$/],
@@ -445,7 +460,7 @@ app.post('/api/auth/claves', async (req, res) => {
   if (!chicas || String(chicas).length < 4) return res.status(400).json({ error: 'La clave de las chicas tiene que tener al menos 4 caracteres' });
   if (String(admin) === String(chicas)) return res.status(400).json({ error: 'Las dos claves tienen que ser distintas' });
   const mk = c => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashClave(c, salt) }; };
-  db.data.auth = { secret: cfg?.secret || crypto.randomBytes(32).toString('hex'), version: (cfg?.version || 0) + 1, admin: mk(admin), chicas: mk(chicas) };
+  db.data.auth = { secret: cfg?.secret || crypto.randomBytes(32).toString('hex'), version: (cfg?.version || 0) + 1, admin: mk(admin), chicas: mk(chicas), ...(cfg?.reset_fp ? { reset_fp: cfg.reset_fp } : {}) };
   await db.write();
   res.json({ ok: true, token: firmar('admin'), rol: 'admin' });
 });
