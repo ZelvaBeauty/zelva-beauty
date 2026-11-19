@@ -396,9 +396,9 @@ function leerToken(tok) {
   await db.write();
   console.log('Clave de Angie reseteada desde RESET_CLAVE_ANGIE');
 })();
-// Clave temporal de Angie (14/11/2026): se aplica una sola vez. Solo se guarda el hash, no la clave.
+// Clave temporal de Angie (19/11/2026): se aplica una sola vez. Solo se guarda el hash, no la clave.
 (async () => {
-  const RESET = { id: '2026-11-14', salt: '39c0818502e09aeb7c537c87ad318f32', hash: '281094ba34853e44e46ee14aad757f4e3d830dc12296b1b12c2cf481f71d0051' };
+  const RESET = { id: '2026-11-19', salt: '279facc2c71ffc98013432862c5e13b2', hash: 'fd76853441ce46288ccab6898ec29f2355c972636643f507dee8338f229b42b3' };
   const cfg = authCfg();
   if (!cfg || !cfg.admin || cfg.reset_codigo === RESET.id) return;
   cfg.admin = { salt: RESET.salt, hash: RESET.hash };
