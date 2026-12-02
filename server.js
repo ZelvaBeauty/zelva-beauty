@@ -361,7 +361,11 @@ setInterval(() => hacerBackup(), 60 * 60 * 1000); // revisa cada hora si ya se h
 // Mientras no se creen las claves, el sistema funciona abierto como antes.
 // =====================================================================
 const hashClave = (clave, salt) => crypto.scryptSync(String(clave), salt, 32).toString('hex');
+// SIN_CLAVES = true: el sistema queda abierto (sin pedir clave) por pedido de Angie (02/12/2026).
+// Las claves guardadas NO se borran: para volver a activarlas, poner SIN_CLAVES = false.
+const SIN_CLAVES = true;
 function authCfg() { return db.data.auth || null; }
+function clavesActivas() { const cfg = authCfg(); return !SIN_CLAVES && !!(cfg && cfg.admin); }
 function claveOk(clave, h) {
   if (!h) return false;
   const a = Buffer.from(hashClave(clave, h.salt), 'hex'), b = Buffer.from(h.hash, 'hex');
@@ -431,12 +435,11 @@ function puedeBorrarChicas(path) {
 }
 
 app.get('/api/auth/estado', (req, res) => {
-  const cfg = authCfg();
-  res.json({ configurado: !!(cfg && cfg.admin), rol: cfg && cfg.admin ? leerToken(req.headers['x-zelva-token']) : 'admin' });
+  res.json({ configurado: clavesActivas(), rol: clavesActivas() ? leerToken(req.headers['x-zelva-token']) : 'admin' });
 });
 app.post('/api/auth/login', (req, res) => {
   const cfg = authCfg(); const { clave } = req.body || {};
-  if (!cfg || !cfg.admin) return res.json({ token: null, rol: 'admin' });
+  if (!clavesActivas()) return res.json({ token: null, rol: 'admin' });
   if (claveOk(clave, cfg.admin)) return res.json({ token: firmar('admin'), rol: 'admin' });
   if (claveOk(clave, cfg.chicas)) return res.json({ token: firmar('chicas'), rol: 'chicas' });
   res.status(401).json({ error: 'Clave incorrecta' });
@@ -445,8 +448,7 @@ app.post('/api/auth/login', (req, res) => {
 // Control de acceso para todo /api
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api/') || req.path.startsWith('/api/auth/')) return next();
-  const cfg = authCfg();
-  if (!cfg || !cfg.admin) { req.rol = 'admin'; return next(); } // todavia sin claves: abierto
+  if (!clavesActivas()) { req.rol = 'admin'; return next(); } // sin claves: abierto
   const rol = leerToken(req.headers['x-zelva-token']);
   if (!rol) return res.status(401).json({ error: 'Necesitas ingresar la clave', login: true });
   req.rol = rol;
@@ -464,6 +466,7 @@ app.use((req, res, next) => {
 // Crear o cambiar claves (solo admin, o cualquiera si todavia no hay claves)
 app.post('/api/auth/claves', async (req, res) => {
   const { admin, chicas } = req.body || {};
+  if (SIN_CLAVES) return res.status(403).json({ error: 'Las claves estan desactivadas en el codigo (SIN_CLAVES). Pedile a Claude que las vuelva a activar.' });
   const cfg = authCfg();
   if (cfg && cfg.admin && leerToken(req.headers['x-zelva-token']) !== 'admin') return res.status(403).json({ error: 'Solo la administradora' });
   if (!admin || String(admin).length < 6) return res.status(400).json({ error: 'La clave de administradora tiene que tener al menos 6 caracteres' });
