@@ -55,6 +55,14 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(83
 .period-row::-webkit-scrollbar{display:none}
 .pbtn{font-size:12px;padding:5px 12px;border-radius:20px;cursor:pointer;border:1px solid var(--gray-border);background:#fff;color:var(--text-2);white-space:nowrap;flex-shrink:0}
 .pbtn.active{background:var(--purple-light);color:var(--purple-dark);border-color:var(--purple-mid)}
+.cs-hoja{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media(max-width:520px){.cs-hoja{grid-template-columns:1fr}}
+.cs-hoja table{width:100%;border-collapse:collapse;font-size:13px}
+.cs-hoja td{border:1px solid #cfcdc4;padding:8px 10px}
+.cs-hoja td:last-child{text-align:right;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.cs-hoja .cs-fecha-hoja td{background:var(--gray-surface);text-align:left;font-weight:700}
+.cs-hoja .cs-fila-caja td{background:var(--purple-light);color:var(--purple-dark);font-weight:700}
+.cs-hoja .cs-digital td{color:var(--purple)}
 .cs-tabla-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .cs-tabla{width:100%;min-width:640px;border-collapse:collapse;font-size:12px}
 .cs-tabla th,.cs-tabla td{border:1px solid #cfcdc4;padding:7px 8px;text-align:left;vertical-align:middle}
@@ -577,8 +585,8 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(83
   </div>
 
   <div class="card">
-    <div class="card-title"><i class="ti ti-history"></i> Últimos cierres</div>
-    <div id="cs-historial"></div>
+    <div class="card-title"><i class="ti ti-notebook"></i> Cierre del día <span id="cs-cierre-estado" style="margin-left:auto"></span></div>
+    <div id="cs-cierre"></div>
   </div>
 
   <div class="card">
@@ -2358,7 +2366,6 @@ async function initCajaShan() {
   const fecha = document.getElementById('cs-fecha');
   if (!fecha.value) fecha.value = todayStr();
   await csCargar();
-  await csHistorial();
 }
 
 // Helpers para inputs con formato $1.000
@@ -2529,7 +2536,7 @@ async function csAgregarSalida() {
   const sobreActual = document.getElementById('cs-sobre').value, inicioActual = document.getElementById('cs-inicio').value;
   await csRecargarSalidas();
   document.getElementById('cs-sobre').value = sobreActual; document.getElementById('cs-inicio').value = inicioActual;
-  csCalcular(); csHistorial();
+  csCalcular();
 }
 
 function alertaCs(t) {
@@ -2547,21 +2554,21 @@ async function csRecargarSalidas() {
 
 async function csBorrarGasto(id) {
   if (!confirm('¿Borrar este gasto? También se borra de la pestaña Gastos.')) return;
-  await api('DELETE','/api/gastos/'+id); await csRecargarSalidas(); csCalcular(); csHistorial();
+  await api('DELETE','/api/gastos/'+id); await csRecargarSalidas(); csCalcular();
 }
 async function csBorrarIngreso(id) {
   if (!confirm('¿Borrar esta entrada de efectivo?')) return;
   const fecha = document.getElementById('cs-fecha').value;
-  await api('DELETE', `/api/caja-shan/${fecha}/ingreso/${id}`); await csRecargarSalidas(); csCalcular(); csHistorial();
+  await api('DELETE', `/api/caja-shan/${fecha}/ingreso/${id}`); await csRecargarSalidas(); csCalcular();
 }
 async function csBorrarPagoDepi(id) {
   if (!confirm('¿Borrar este pago de depi?')) return;
   const fecha = document.getElementById('cs-fecha').value;
-  await api('DELETE', `/api/caja-shan/${fecha}/pago-depi/${id}`); await csRecargarSalidas(); csCalcular(); csHistorial();
+  await api('DELETE', `/api/caja-shan/${fecha}/pago-depi/${id}`); await csRecargarSalidas(); csCalcular();
 }
 async function csBorrarAdelanto(id) {
   if (!confirm('¿Borrar este adelanto? También se borra de Liquidar.')) return;
-  await api('DELETE','/api/adelantos/'+id); await csRecargarSalidas(); csCalcular(); csHistorial();
+  await api('DELETE','/api/adelantos/'+id); await csRecargarSalidas(); csCalcular();
 }
 
 function csCalcular() {
@@ -2570,6 +2577,7 @@ function csCalcular() {
   const sobre = csRawVal('cs-sobre');
   const caja = inicio + cash + csIngresosTotal(csData) - sobre - csSalidasTotal(csData);
   document.getElementById('cs-caja').textContent = fmt(caja);
+  csRenderCierre();
 }
 
 function csDia(delta) {
@@ -2591,7 +2599,7 @@ async function csGuardar() {
   msg.style.display = 'block';
   setTimeout(()=>{ msg.style.display='none'; }, 2500);
   document.getElementById('cs-aviso').style.display = 'none';
-  await csHistorial();
+  csRenderCierre();
 }
 
 function fechaLinda(f) {
@@ -2601,34 +2609,37 @@ function fechaLinda(f) {
   return `${parseInt(d)} ${meses[parseInt(m)-1]} ${y}`;
 }
 
-async function csHistorial() {
-  const el = document.getElementById('cs-historial');
-  // Obtener últimos 7 días con cierre guardado
-  const hoy = new Date();
-  const filas = [];
-  for (let i=0; i<14; i++) {
-    const d = new Date(hoy);
-    d.setDate(hoy.getDate()-i);
-    const fecha = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    const data = await api('GET',`/api/caja-shan/${fecha}`);
-    if (data.inicio != null || data.sobre != null || data.gastos != null) {
-      const inicio = data.inicio||0;
-      const cash = data.cash||0;
-      const sobre = data.sobre||0;
-      const gastos = data.gastos||0;
-      const caja = inicio+cash+csIngresosTotal(data)-sobre-csSalidasTotal(data);
-      filas.push(`<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--gray-border)">
-        <div style="font-size:13px;font-weight:600;color:var(--text)">${fechaLinda(fecha)}</div>
-        <div style="display:flex;gap:14px;text-align:right">
-          <div><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">Cash</div><div style="font-size:12px;font-weight:600;color:var(--teal)">${fmt(cash)}</div></div>
-          <div><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">Sobre</div><div style="font-size:12px;font-weight:600;color:var(--amber)">${fmt(sobre)}</div></div>
-          <div><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">Queda</div><div style="font-size:12px;font-weight:700;color:var(--purple)">${fmt(caja)}</div></div>
-        </div>
-      </div>`);
-    }
-    if (filas.length >= 7) break;
-  }
-  el.innerHTML = filas.length ? filas.join('') : '<div style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No hay cierres guardados aún</div>';
+// Cierre del día con el mismo orden que el cuaderno: inicio, total, efectivo, tarjeta, sobre, gastos, caja.
+// Se arma con lo que está en pantalla, así que se actualiza mientras se escribe. No guarda nada.
+let csDigital = { fecha: null, lista: [] }; // pagos que no son efectivo, en el orden de carga
+function csRenderCierre() {
+  const el = document.getElementById('cs-cierre');
+  const fecha = document.getElementById('cs-fecha').value;
+  if (!el || !fecha) return;
+  const d = csData;
+  const monto = n => n ? fmt(n) : '—';
+  const campo = id => document.getElementById(id).value ? fmt(csRawVal(id)) : '—';
+  const gastos = (d.gastos||0) + (d.gastos_caja||0);
+  const depi = (d.pagos_depi||[]).reduce((s,p)=>s+(p.monto||0),0);
+  const entradas = csIngresosTotal(d);
+  const filas = [['Inicio',campo('cs-inicio')],['Total',fmt(d.total||0)],['Efectivo',fmt(d.cash||0)],['Tarjeta',fmt(d.tarjeta||0)],['Sobre',campo('cs-sobre')],['Gastos',monto(gastos)]];
+  // Estos solo aparecen si ese día hubo, para que la cuenta de la caja cierre a la vista
+  if (d.adelantos) filas.push(['Adelantos',fmt(d.adelantos)]);
+  if (depi) filas.push(['Pago de depi',fmt(depi)]);
+  if (entradas) filas.push(['Entró a la caja','+'+fmt(entradas)]);
+  const lista = csDigital.fecha === fecha ? csDigital.lista : [];
+  el.innerHTML = `<div class="cs-hoja"><table>
+      <tr class="cs-fecha-hoja"><td colspan="2">${fechaLinda(fecha)}</td></tr>
+      ${filas.map(f=>`<tr><td>${f[0]}</td><td>${f[1]}</td></tr>`).join('')}
+      <tr class="cs-fila-caja"><td>Caja</td><td>${document.getElementById('cs-caja').textContent}</td></tr>
+    </table>${lista.length ? `<table>
+      <tr class="cs-fecha-hoja"><td colspan="2">Tarjeta / digital</td></tr>
+      ${lista.map(p=>`<tr class="cs-digital"><td>${csEsc(p[1])}</td><td>${fmt(p[0])}</td></tr>`).join('')}
+    </table>` : ''}</div>`;
+  const guardado = csTieneCierre(d) && (d.inicio||0) === csRawVal('cs-inicio') && (d.sobre||0) === csRawVal('cs-sobre');
+  document.getElementById('cs-cierre-estado').innerHTML = guardado
+    ? '<span class="badge" style="background:var(--success-bg);color:var(--success-text);text-transform:none;letter-spacing:0">Guardado</span>'
+    : '<span class="badge" style="background:var(--amber-light);color:var(--amber);text-transform:none;letter-spacing:0">Sin guardar</span>';
 }
 
 // Color de cada profesional, como los resaltadores del cuaderno [fondo, letra]
@@ -2651,8 +2662,10 @@ async function csTurnosDia(fecha) {
   if (!csEsDiaActual(fecha)) return;
 
   const pagoLabel = {efectivo:'Efectivo',transferencia:'Transf.',qr:'QR',debito:'Débito',credito:'Crédito',openpay:'OpenPay'};
+  csDigital = { fecha, lista: [] };
 
   if (!turnos.length) {
+    csRenderCierre();
     el.innerHTML = '<div style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">Sin turnos registrados este día</div>';
     return;
   }
@@ -2666,6 +2679,7 @@ async function csTurnosDia(fecha) {
     const pagos = t.pago2 ? [[t.pago,t.monto_pago1||0],[t.pago2,t.monto_pago2||0]] : [[t.pago,t.cobrado||0]];
     const ef = pagos.filter(p=>p[0]==='efectivo').reduce((s,p)=>s+p[1],0);
     const digitales = pagos.filter(p=>p[0]!=='efectivo');
+    digitales.forEach(p => { if (p[1]) csDigital.lista.push([p[1], pagoLabel[p[0]]||p[0]||'—']); });
     tSena += t.sena_monto||0; tEf += ef; tDig += digitales.reduce((s,p)=>s+p[1],0);
     const color = CS_COLORES[String(t.chica||'').trim().toLowerCase()] || ['#F0EFE9','#1a1a18'];
     return `<tr>
@@ -2685,6 +2699,7 @@ async function csTurnosDia(fecha) {
     <tfoot><tr><td colspan="3">Total · ${turnos.length} turno${turnos.length===1?'':'s'}</td><td class="num">${fmt(tSena)}</td><td class="num">${fmt(tEf)}</td><td class="num">${fmt(tDig)}</td><td class="tilde" id="cs-fact-cuenta"></td></tr></tfoot>
   </table></div>`;
   csContarFacturados();
+  csRenderCierre();
 }
 
 function csContarFacturados() {
