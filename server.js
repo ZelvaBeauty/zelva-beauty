@@ -419,6 +419,7 @@ const PERMISOS_CHICAS = [
   ['POST', /^\/api\/caja-shan\/[^/]+\/pago-depi$/],
   ['PUT', /^\/api\/depi-jornadas\/[^/]+$/],
   ['PUT', /^\/api\/turnos\/[^/]+$/],
+  ['PUT', /^\/api\/turnos\/[^/]+\/facturado$/],
   ['DELETE', /^\/api\/(turnos|adelantos|gastos|depi-turnos)\/[^/]+$/],
   ['DELETE', /^\/api\/caja-shan\/[^/]+\/pago-depi\/[^/]+$/],
 ];
@@ -669,6 +670,16 @@ app.put('/api/turnos/:id', async (req, res) => {
     historial: [...(historial||[]), { ...anterior, guardado_at: new Date().toISOString() }].slice(-5)
   });
   await db.write(); res.json({ ok: true, id: t.id });
+});
+
+// Tilde de "facturado" (tabla de turnos en Caja May). Solo toca ese dato: no cambia montos ni comisiones.
+app.put('/api/turnos/:id/facturado', async (req, res) => {
+  const t = db.data.turnos.find(x => x.id === parseInt(req.params.id));
+  if (!t) return res.status(404).json({ error: 'Turno no encontrado' });
+  if (typeof req.body?.facturado !== 'boolean') return res.status(400).json({ error: 'Falta indicar si esta facturado' });
+  t.facturado = req.body.facturado;
+  t.facturado_at = t.facturado ? new Date().toISOString() : null;
+  await db.write(); res.json({ ok: true, facturado: t.facturado });
 });
 
 app.delete('/api/turnos/:id', async (req, res) => {

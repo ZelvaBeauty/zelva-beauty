@@ -55,6 +55,17 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(83
 .period-row::-webkit-scrollbar{display:none}
 .pbtn{font-size:12px;padding:5px 12px;border-radius:20px;cursor:pointer;border:1px solid var(--gray-border);background:#fff;color:var(--text-2);white-space:nowrap;flex-shrink:0}
 .pbtn.active{background:var(--purple-light);color:var(--purple-dark);border-color:var(--purple-mid)}
+.cs-tabla-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.cs-tabla{width:100%;min-width:640px;border-collapse:collapse;font-size:12px}
+.cs-tabla th,.cs-tabla td{border:1px solid #cfcdc4;padding:7px 8px;text-align:left;vertical-align:middle}
+.cs-tabla th{background:var(--gray-surface);color:var(--text-2);font-size:11px;font-weight:600}
+.cs-tabla .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cs-tabla .tilde{text-align:center;width:70px}
+.cs-tabla .tilde label{display:flex;align-items:center;justify-content:center;margin:0;min-height:28px;cursor:pointer}
+.cs-tabla .tilde input{width:20px;height:20px;accent-color:var(--teal);cursor:pointer}
+.cs-tabla tfoot td{background:var(--gray-surface);font-weight:700}
+.cs-tabla small{display:block;font-size:10px;color:var(--text-2)}
+.cs-prof{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;white-space:nowrap}
 .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;white-space:nowrap}
 .b-ef{background:#E1F5EE;color:#085041}.b-tr{background:#E6F1FB;color:#0C447C}.b-qr{background:#EEEDFE;color:#3C3489}
 .b-deb{background:#FAEEDA;color:#633806}.b-cred{background:#FAECE7;color:#712B13}.b-open{background:#F1EFE8;color:#444441}
@@ -2620,6 +2631,13 @@ async function csHistorial() {
   el.innerHTML = filas.length ? filas.join('') : '<div style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No hay cierres guardados aún</div>';
 }
 
+// Color de cada profesional, como los resaltadores del cuaderno [fondo, letra]
+const CS_COLORES = {
+  shan:['#D1D1D1','#2C2C2C'], noe:['#B5D4F4','#042C53'], yessi:['#CECBF6','#26215C'], yami:['#9FE1CB','#04342C'],
+  sabri:['#FCE588','#412402'], melanie:['#C0DD97','#173404'], melany:['#C0DD97','#173404'], sofi:['#F4C0D1','#4B1528'], martu:['#F5C4B3','#4A1B0C']
+};
+const csEsc = v => String(v==null?'':v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 async function csTurnosDia(fecha) {
   const el = document.getElementById('cs-turnos-dia');
   if (!el) return;
@@ -2639,28 +2657,56 @@ async function csTurnosDia(fecha) {
     return;
   }
 
-  el.innerHTML = turnos.map(t => {
-    const srvsNombre = (t.servicios||[]).map(s=>s.servicio||s.nombre||'').filter(Boolean).join(', ') || '—';
-    const pago1 = pagoLabel[t.pago] || t.pago || '—';
-    const pago2 = t.pago2 ? (' + ' + (pagoLabel[t.pago2]||t.pago2)) : '';
-    return `<div style="padding:10px 0;border-bottom:1px solid var(--gray-border)">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px">${t.clienta||'—'}</div>
-          <div style="font-size:11px;color:var(--text-3);margin-bottom:3px">${srvsNombre}</div>
-          <div style="font-size:11px;color:var(--text-2)">
-            <span style="font-weight:600;color:var(--teal)">${t.chica||'—'}</span>
-            <span style="margin:0 5px;color:var(--gray-border)">·</span>
-            <span>${pago1}${pago2}</span>
-          </div>
-        </div>
-        <div style="text-align:right;flex-shrink:0">
-          <div style="font-size:15px;font-weight:800;color:var(--purple)">${fmt(t.cobrado||0)}</div>
-          ${t.sena_monto ? `<div style="font-size:10px;color:var(--amber);font-weight:600">seña ${fmt(t.sena_monto)}</div>` : ''}
-        </div>
-      </div>
-    </div>`;
+  // Orden de carga: el primero que se cargó arriba, el último abajo
+  turnos.sort((a,b) => String(a.creado_at||'').localeCompare(String(b.creado_at||'')) || a.id-b.id);
+
+  let tSena=0, tEf=0, tDig=0;
+  const filas = turnos.map(t => {
+    const servicios = (t.servicios||[]).map(s=>s.servicio||s.nombre||'').filter(Boolean).join(', ') || '—';
+    const pagos = t.pago2 ? [[t.pago,t.monto_pago1||0],[t.pago2,t.monto_pago2||0]] : [[t.pago,t.cobrado||0]];
+    const ef = pagos.filter(p=>p[0]==='efectivo').reduce((s,p)=>s+p[1],0);
+    const digitales = pagos.filter(p=>p[0]!=='efectivo');
+    tSena += t.sena_monto||0; tEf += ef; tDig += digitales.reduce((s,p)=>s+p[1],0);
+    const color = CS_COLORES[String(t.chica||'').trim().toLowerCase()] || ['#F0EFE9','#1a1a18'];
+    return `<tr>
+      <td><span class="cs-prof" style="background:${color[0]};color:${color[1]}">${csEsc(t.chica||'—')}</span></td>
+      <td style="font-weight:600">${csEsc(t.clienta||'—')}</td>
+      <td>${csEsc(servicios)}</td>
+      <td class="num">${t.sena_monto ? fmt(t.sena_monto) : ''}</td>
+      <td class="num">${ef ? fmt(ef) : ''}</td>
+      <td class="num">${digitales.map(p=>fmt(p[1])+'<small>'+csEsc(pagoLabel[p[0]]||p[0]||'—')+'</small>').join('')}</td>
+      <td class="tilde"><label><input type="checkbox" aria-label="Facturado: ${csEsc(t.clienta||'')}" ${t.facturado?'checked':''} onchange="csFacturado(${Number(t.id)},this)"></label></td>
+    </tr>`;
   }).join('');
+
+  el.innerHTML = `<div class="cs-tabla-wrap"><table class="cs-tabla">
+    <thead><tr><th>Profesional</th><th>Clienta</th><th>Servicio</th><th class="num">Seña</th><th class="num">Efectivo</th><th class="num">Digital</th><th class="tilde">Facturado</th></tr></thead>
+    <tbody>${filas}</tbody>
+    <tfoot><tr><td colspan="3">Total · ${turnos.length} turno${turnos.length===1?'':'s'}</td><td class="num">${fmt(tSena)}</td><td class="num">${fmt(tEf)}</td><td class="num">${fmt(tDig)}</td><td class="tilde" id="cs-fact-cuenta"></td></tr></tfoot>
+  </table></div>`;
+  csContarFacturados();
+}
+
+function csContarFacturados() {
+  const c = document.getElementById('cs-fact-cuenta');
+  if (!c) return;
+  const tildes = [...document.querySelectorAll('#cs-turnos-dia .tilde input')];
+  c.textContent = tildes.filter(x=>x.checked).length + ' de ' + tildes.length;
+}
+
+// Guarda el tilde de facturado. Si no se pudo guardar, lo vuelve a como estaba y avisa.
+async function csFacturado(id, chk) {
+  const valor = chk.checked;
+  chk.disabled = true;
+  try {
+    const r = await api('PUT', `/api/turnos/${id}/facturado`, { facturado: valor });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+  } catch(e) {
+    chk.checked = !valor;
+    if (e.message !== 'login' && e.message !== 'permiso') alert('No se pudo guardar el tilde de facturado. Probá de nuevo.');
+  }
+  chk.disabled = false;
+  csContarFacturados();
 }
 
 // Evita que los campos de montos cambien solos de a $1 con la ruedita del mouse
