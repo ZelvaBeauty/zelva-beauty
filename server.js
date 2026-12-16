@@ -89,11 +89,11 @@ const defaultData = {
     {id:43,categoria:'Pestañas clasicas',nombre:'Volumen ruso',precio_ef:49000,precio_lista:58800,costo_insumos:6491},
     // SERVICE PESTAÑAS CLASICAS
     {id:44,categoria:'Service Pestañas clasicas',nombre:'Service Clasicas PXP',precio_ef:36000,precio_lista:43200,costo_insumos:6345},
-    {id:45,categoria:'Service Pestañas clasicas',nombre:'Service Volumen Brasilero',precio_ef:40000,precio_lista:48000,costo_insumos:6491},
-    {id:46,categoria:'Service Pestañas clasicas',nombre:'Service Volumen Ruso',precio_ef:44000,precio_lista:52800,costo_insumos:6491},
+    {id:45,categoria:'Service Pestañas clasicas',nombre:'Service Volumen Brasilero',precio_ef:39600,precio_lista:47520,costo_insumos:6491},
+    {id:46,categoria:'Service Pestañas clasicas',nombre:'Service Volumen Ruso',precio_ef:44100,precio_lista:52920,costo_insumos:6491},
     // SERVICE PESTAÑAS TECNOLOGICAS
     {id:47,categoria:'Service Pestañas tecnologicas',nombre:'Service 3D - Volumen light',precio_ef:36000,precio_lista:43200,costo_insumos:9585},
-    {id:48,categoria:'Service Pestañas tecnologicas',nombre:'Service 4D - Volumen medio',precio_ef:40000,precio_lista:48000,costo_insumos:9585},
+    {id:48,categoria:'Service Pestañas tecnologicas',nombre:'Service 4D - Volumen medio',precio_ef:39600,precio_lista:47520,costo_insumos:9585},
     {id:49,categoria:'Service Pestañas tecnologicas',nombre:'Service 5D - Mega volumen',precio_ef:45000,precio_lista:54000,costo_insumos:9585},
     // DECO
     {id:51,categoria:'Deco',nombre:'French',precio_ef:5000,precio_lista:6000,costo_insumos:0},
@@ -247,7 +247,9 @@ if (!db.data.chicas.find(c=>c.nombre==='Noe')) db.data.chicas.push({id:8,nombre:
 if (!db.data.chicas.find(c=>c.nombre==='Sabri')) db.data.chicas.push({id:9,nombre:'Sabri'});
 db.data.chicas = db.data.chicas.filter(c=>c.nombre!=='Giuli');
 
-// MIGRACION DE PRECIOS — actualiza todos los servicios existentes a los nuevos precios
+// MIGRACION DE PRECIOS — se aplica UNA sola vez por version. Despues mandan los precios que se editan en Config.
+// Para una suba general: cambiar los precios de la lista y tambien PRECIOS_VERSION.
+const PRECIOS_VERSION = '2026-12-16';
 const preciosNuevos = {
   1:  {precio_ef:19000, precio_lista:22800},
   2:  {precio_ef:22000, precio_lista:26400},
@@ -293,10 +295,10 @@ const preciosNuevos = {
   42: {precio_ef:44000, precio_lista:52800},
   43: {precio_ef:49000, precio_lista:58800},
   44: {precio_ef:36000, precio_lista:43200},
-  45: {precio_ef:40000, precio_lista:48000},
-  46: {precio_ef:44000, precio_lista:52800},
+  45: {precio_ef:39600, precio_lista:47520},
+  46: {precio_ef:44100, precio_lista:52920},
   47: {precio_ef:36000, precio_lista:43200},
-  48: {precio_ef:40000, precio_lista:48000},
+  48: {precio_ef:39600, precio_lista:47520},
   49: {precio_ef:45000, precio_lista:54000},
   50: {precio_ef:25000, precio_lista:30000},
   51: {precio_ef:5000,  precio_lista:6000},
@@ -309,12 +311,15 @@ const preciosNuevos = {
   58: {precio_ef:47000, precio_lista:56400},
 };
 
-db.data.servicios.forEach(s => {
-  if (preciosNuevos[s.id]) {
-    s.precio_ef = preciosNuevos[s.id].precio_ef;
-    s.precio_lista = preciosNuevos[s.id].precio_lista;
-  }
-});
+if (db.data.preciosVersion !== PRECIOS_VERSION) {
+  db.data.servicios.forEach(s => {
+    if (preciosNuevos[s.id]) {
+      s.precio_ef = preciosNuevos[s.id].precio_ef;
+      s.precio_lista = preciosNuevos[s.id].precio_lista;
+    }
+  });
+  db.data.preciosVersion = PRECIOS_VERSION;
+}
 
 // Agregar servicios nuevos si no existen
 defaultData.servicios.forEach(def => {
